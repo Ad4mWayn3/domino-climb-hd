@@ -55,14 +55,22 @@ pub fn init(self: *Self, gpa: std.mem.Allocator) !void {
     self.map = try .initCapacity(gpa, 0x40);
     self.materials = try .initCapacity(gpa, 0x40);
     self.mode = .scroll;
-    self.camera = .{ .offset = .{ .x = 0, .y = 0 }, .rotation = 0, .target = .{ .x = 0, .y = 0 }, .zoom = 1 };
+    self.camera = .{ .offset = .{ // TODO: dinamically change offset as the
+                                  // window is resized.
+            .x = @as(f32, @floatFromInt(rl.getScreenWidth())) / 2.0,
+            .y = @as(f32, @floatFromInt(rl.getScreenHeight())) / 2.0,
+        },
+        .rotation = 0, .target = .{ .x = 0, .y = 0 }, .zoom = 1 };
 
     //try root.loadRectsFromFile("map.bin", gpa, &self.map);
-    const map_buffer = try root.loadFileDynamic(gpa, "map_archive.bin", false, u64);
+    const map_buffer = try root.loadFileDynamic(gpa, "map_archive.bin", false,
+        u64);
     defer gpa.free(map_buffer);
     const map_archive: root.BlobArchive = .initBuffer(map_buffer);
-    const map_props = root.sliceCast(rl.Rectangle, @constCast(map_archive.getBlob(0)));
-    const map_materials = @as([]align(1) const Material, @ptrCast(map_archive.getBlob(1)));
+    const map_props = root.sliceCast(rl.Rectangle,
+        @constCast(map_archive.getBlob(0)));
+    const map_materials = @as([]align(1) const Material,
+        @ptrCast(map_archive.getBlob(1)));
 
     try self.map.resize(gpa, map_props.len);
     @memcpy(self.map.items, map_props);
@@ -155,7 +163,8 @@ pub fn update(self: *Self, delta: Seconds) !void {
 pub fn draw(self: Self, player: *Player) !void {
     rl.beginMode2D(self.camera);
     for (self.map.items, 0..) |rec, i| {
-        rl.drawRectangleRec(rec, Material.color_map.get(self.materials.items[i]).?);
+        rl.drawRectangleRec(rec, Material.color_map.get(self.materials.items[i])
+            .?);
     }
 
     for (self.map.items) |rec| {
@@ -173,23 +182,29 @@ pub fn draw(self: Self, player: *Player) !void {
         }
     }
 
-    rl.drawRectangleLinesEx(root.rectangleTipTail(self.selector_tip, self.selector_tail), 2.5, .white);
+    rl.drawRectangleLinesEx(root.rectangleTipTail(self.selector_tip,
+        self.selector_tail), 2.5, .white);
 
     const box = root.rectangleTipTail(self.box_tail, self.box_tip);
-    rl.drawRectangleRec(if (self.grid_mode) self.grid.alignAndFitRec(box) else box, .dark_blue);
+    rl.drawRectangleRec(if (self.grid_mode) self.grid.alignAndFitRec(box)
+                        else box, .dark_blue);
+
     rl.drawRectangleRec(try self.tileAtMouse(), .init(255, 255, 255, 100));
 
     if (self.grid_mode) {
         self.grid.draw(root.rectangleV(self.camera.target
-            .add(self.camera.offset.scale(-1)), root.screenV()), .init(255, 255, 255, 90), 1);
+        .add(self.camera.offset.scale(-1)), root.screenV()),
+            .init(255, 255, 255, 90), 1);
     }
     rl.endMode2D();
 
-    _ = rgui.label(.{ .x = 20, .y = root.screenV().y - 120.0, .width = root.screenV().x, .height = 120 }, "Block material");
+    _ = rgui.label(.{ .x = 20, .y = root.screenV().y - 120.0,
+        .width = root.screenV().x, .height = 120 }, "Block material");
 
     var buffer = [_]u8{0} ** 0x200;
     {
-        const s1 = try std.fmt.bufPrint(&buffer, "mode: {s}", .{self.mode.name()});
+        const s1 = try std.fmt.bufPrint(&buffer, "mode: {s}",
+        .{self.mode.name()});
         buffer[s1.len] = 0;
         const s2 = buffer[0..s1.len :0];
         rl.drawText(s2, 400, 200, 21, .white);
@@ -207,7 +222,8 @@ pub fn draw(self: Self, player: *Player) !void {
 }
 
 fn tileAtMouse(self: @This()) !rl.Rectangle {
-    const mousePos = rl.getMousePosition().add(self.camera.target);
+    const mousePos = rl.getMousePosition().add(self.camera.target)
+        .subtract(self.camera.offset);
     // return root.Grid2D.initCamera(self.camera, root.screenV(),.init(tileSizes[2],
     //     tileSizes[2])
     // ).tileAt(mousePos, .zero());
@@ -216,7 +232,8 @@ fn tileAtMouse(self: @This()) !rl.Rectangle {
 
 fn handleBuildInput(self: *Self) !void {
     const mousePos: rl.Vector2 =
-        rl.getMousePosition().add(self.camera.target);
+        rl.getMousePosition().add(self.camera.target)
+            .subtract(self.camera.offset);
 
     if (rl.isMouseButtonPressed(.left)) {
         self.box_tip = mousePos;
@@ -237,7 +254,8 @@ fn handleBuildInput(self: *Self) !void {
 
 fn handleEditInput(self: *Self) !void {
     const mousePos: rl.Vector2 =
-        rl.getMousePosition().add(self.camera.target);
+        rl.getMousePosition().add(self.camera.target)
+            .subtract(self.camera.offset);
     const mouseDelta = rl.getMouseDelta();
 
     if (rl.isMouseButtonPressed(.left)) l1: {
