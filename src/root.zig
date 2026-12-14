@@ -234,7 +234,7 @@ pub const Player = struct {
 pub fn EnumMap(EnumKey: type, Value: type) type {
     return struct {
     const Self = @This();
-    pub const count = @typeInfo(EnumKey).@"enum".fields.len;
+    pub const count = @typeInfo(EnumKey).@"enum".field_values.len;
     pub const Pair = struct {EnumKey, Value};
 
     values: [count]Value,
@@ -522,25 +522,41 @@ pub inline fn sliceCast(Target: type, slice: anytype) []Target {
 /// Returns a heap-allocated buffer with the contents of the file. Delegates
 /// deallocation responsibility to the caller
 pub fn loadFileDynamic(gpa: std.mem.Allocator, path: []const u8,
-    nullTerminator: bool, comptime AlignAs: ?type
+    sentinel: bool, comptime AlignAs: ?type
 ) ![]align(if (AlignAs) |T| @alignOf(T) else 1) u8 {
-    const file = try std.fs.cwd().openFile(path, .{.mode=.read_only});
-    defer file.close();
-    const sz = (try file.getEndPos()) + @as(u64,if (nullTerminator) 1 else 0);
-    std.debug.print("file size: {d}\n", .{sz});
-    const buf = try gpa.alignedAlloc(u8, .of(AlignAs orelse u8), sz);
-    errdefer gpa.free(buf);
-    _ = try file.read(buf);
-    if (nullTerminator) {
-        buf[sz-1] = 0;
-    }
+    // i don't know if this is an appropriate place to initialize an IO
+    // implementation.
+    var threaded: std.Io.Threaded = .init(gpa, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    const file = try std.Io.Dir.cwd().openFile(io, path, .{.mode=.read_only});
+    defer file.close(io);
+
+    const file_size: u64 = blk: {
+        var res = try file.length(io);
+        if (sentinel) res += 1;
+        break :blk res;
+    };
+    const buf = try gpa.alignedAlloc(u8, .of(AlignAs orelse u8),
+        @intCast(file_size));
+    _ = try file.readPositionalAll(io, buf, 0);
+    if (sentinel) buf[buf.len-1] = 0;
+
     return buf;
 }
 
 pub fn saveRectsToFile(path: []const u8, recs: []rl.Rectangle) !void {
-    const file = try std.fs.cwd().createFile(path, .{});
-    defer file.close();
-    _ = try file.write(@as([*]u8, @ptrCast(recs.ptr))[0..recs.len*@sizeOf(rl.Rectangle)]);
+    const gpa = std.heap.page_allocator;
+    var threaded: std.Io.Threaded = .init(gpa, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    const file = try std.Io.Dir.cwd().createFile(io, path, .{});
+    defer file.close(io);
+    try file.writePositionalAll(io, std.mem.sliceAsBytes(recs), 0);
+    // _ = try file.write(@as([*]u8, @ptrCast(recs.ptr))
+        // [0..recs.len*@sizeOf(rl.Rectangle)]);
 }
 
 pub fn loadRectsFromFile(path: []const u8, gpa: std.mem.Allocator,

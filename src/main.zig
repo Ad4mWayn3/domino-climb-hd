@@ -39,8 +39,8 @@ pub fn main() !void {
     {
         const m = rl.getCurrentMonitor();
         var x = @Vector(2, i32){ rl.getMonitorWidth(m), rl.getMonitorHeight(m) };
-        x *= [_]i32{4} ** 2;
-        x /= [_]i32{5} ** 2;
+        x *= @splat(4);
+        x /= @splat(5);
         rl.traceLog(.info, "calculated resolution: %dx%d\n", .{ x[0], x[1] });
         rl.setWindowSize(x[0], x[1]);
     }
@@ -51,13 +51,13 @@ pub fn main() !void {
         &printBuffer);
     defer platformer.deinit();
 
-    rgui.setStyle(.default, .{ .default = .text_size }, 21);
+    rgui.setStyle(.default, .text_size, 21);
     var mode: enum(u2) { platformer, editor } = .editor;
 
     while (!rl.windowShouldClose()) {
         if (rl.isKeyPressed(.tab)) {
             const len: usize =
-                comptime @typeInfo(@TypeOf(mode)).@"enum".fields.len;
+                comptime @typeInfo(@TypeOf(mode)).@"enum".field_values.len;
             mode = @enumFromInt((@intFromEnum(mode) +% 1) % len);
             if (mode == .platformer) {
                 platformer.map = editor.map.items;

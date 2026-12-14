@@ -171,16 +171,24 @@ pub fn init(self: *Self, gpa: std.mem.Allocator, map: []rl.Rectangle,
     materials: []PropMaterial, print_buffer: []u8
 ) !void {
     self.gpa = gpa;
-    // const buf = try self.gpa.alloc(u8, 32);
-    // self.gpa.free(buf);
+
     const buf = try rlzig.loadFileDynamic(self.gpa, "physics.zon", true, null);
     defer self.gpa.free(buf);
-    physics = try std.zon.parse.fromSlice(Physics, self.gpa, buf[0 .. buf.len - 1 :0], null, .{});
 
-    self.input_held_time = .{0.0} ** InputMap.Parent.count;
+    var diagnostics: std.zon.parse.Diagnostics = undefined;
+    var arena: std.heap.ArenaAllocator = .init(gpa);
+    physics = try std.zon.parse.fromSlice(Physics,
+        .{
+            .gpa = gpa,
+            .arena = arena.allocator(),
+            .source = buf[0..buf.len-1:0],
+            .diagnostics = &diagnostics,
+    });
+
+    self.input_held_time = @splat(0);
     self.background = try .init("green_background_tile.png");
     self.debug_draw_queue = try .initCapacity(gpa, 0x20);
-    self.flags = .initEmpty();
+    self.flags = .empty;
     self.map = map;
     self.prop_materials = materials;
     self.print_buffer = print_buffer;
@@ -222,8 +230,15 @@ pub fn update(self: *Self, delta: Seconds) !void {
         const buf = try rlzig.loadFileDynamic(self.gpa, "physics.zon", true,
                                               null);
         defer self.gpa.free(buf);
-        physics = try std.zon.parse.fromSlice(Physics, self.gpa,
-            buf[0 .. buf.len - 1 :0], null, .{});
+        var diagnostics: std.zon.parse.Diagnostics = undefined;
+        var arena: std.heap.ArenaAllocator = .init(self.gpa);
+        physics = try std.zon.parse.fromSlice(Physics,
+            .{
+                .gpa = self.gpa,
+                .arena = arena.allocator(),
+                .source = buf[0..buf.len-1:0],
+                .diagnostics = &diagnostics,
+        });
     }
 
     var hmove = true;

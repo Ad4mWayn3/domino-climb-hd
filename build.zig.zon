@@ -1,17 +1,14 @@
 .{
-    .name = .rlzig,
-    .version = "0.0.0",
-    .fingerprint = 0xa4fc59ab30d7e3d,
-    .minimum_zig_version = "0.15.2",
+    .name = .domino_climb_hd,
+    .version = "0.0.1",
     .dependencies = .{
         .raylib_zig = .{
-            .url = "git+https://github.com/raylib-zig/raylib-zig?ref=devel#3cd4d3179d967fc8b931514603fdbc4a43a1d771",
-            .hash = "raylib_zig-5.6.0-dev-KE8REE1LBQCL7lia-DwUkusWI1G4kJmhtatLh2kNsuiE",
+            .url = "git+https://github.com/raylib-zig/raylib-zig?ref=devel#28bbe30112f605da918db00eff53a75ce1aa9180",
+            .hash = "raylib_zig-6.2.0-KE8RELGmBQDX1v1DqBN57pNxJ-b-MIa1S-M7NXT9Eplr",
         },
     },
-    .paths = .{
-        "build.zig",
-        "build.zig.zon",
-        "src",
-    },
+    .minimum_zig_version = "0.17.1",
+    .paths = .{"src"},
+    // .fingerprint = 0xa4fc59a05cc18c4,
+    .fingerprint = 0xfb46e629d8416be9,
 }

@@ -98,17 +98,18 @@ pub fn update(self: *Self, delta: Seconds) !void {
 
     var ui_interact = false;
 
-    inline for (@typeInfo(Material).@"enum".fields, 0..) |field, i| {
+    const info = @typeInfo(Material).@"enum";
+    inline for (info.field_names, info.field_values, 0..) |name, value, i| {
         if (rgui.button(.{
             .x = 40 + 250 * i, .y = root.screenV().y - 90.0,
-            .width = 220, .height = 60 }, field.name
+            .width = 220, .height = 60 }, name
         )) {
             ui_interact = true;
-            self.box_material = @enumFromInt(field.value);
+            self.box_material = @enumFromInt(value);
             if (self.mode == .edit) {
                 var iter = self.selected.iterator(.{});
                 while (iter.next()) |j| {
-                    self.materials.items[j] = @enumFromInt(field.value);
+                    self.materials.items[j] = @enumFromInt(value);
                 }
             }
             break;
@@ -130,16 +131,28 @@ pub fn update(self: *Self, delta: Seconds) !void {
         ui_interact = true;
         self.mode = .edit;
     }
-    if (rgui.button(.{ .x = 40, .y = 40 + 80 * 2, .width = 200, .height = 60 }, "save")) {
+    if (rgui.button(.{ .x = 40, .y = 40 + 80 * 2, .width = 200, .height = 60 },
+        "save"
+    )) {
         ui_interact = true;
-        try root.saveRectsToFile("map.bin", self.map.items);
-        const map_archive_file = try std.fs.cwd().createFile("map_archive.bin",
+
+        // nothing should break by commenting out this.
+        //try root.saveRectsToFile("map.bin", self.map.items);
+
+        // again, I don't know if its the best idea to create and destroy an io
+        // implementation here, but I don't know any better yet.
+        var threaded = std.Io.Threaded.init(self.gpa, .{});
+        defer threaded.deinit();
+        const io = threaded.io();
+
+        const map_archive_file = try std.Io.Dir.cwd().createFile(io,
+            "map_archive.bin",
             .{});
         const map_archive = try root.BlobArchive.initBlobs(self.gpa,
             &.{ std.mem.sliceAsBytes(self.map.items),
                std.mem.sliceAsBytes(self.materials.items) });
-        _ = try map_archive_file.write(map_archive.buffer);
-        map_archive_file.close();
+        try map_archive_file.writePositionalAll(io, map_archive.buffer, 0);
+        map_archive_file.close(io);
         map_archive.deinit(self.gpa);
     }
 
@@ -220,7 +233,7 @@ pub fn draw(self: Self, player: *Player) !void {
     _ = rgui.label(.{ .x = 20, .y = root.screenV().y - 120.0,
         .width = root.screenV().x, .height = 120 }, "Block material");
 
-    var buffer = [_]u8{0} ** 0x200;
+    var buffer: [0x200]u8 = @splat(0);
     {
         const s1 = try std.fmt.bufPrint(&buffer, "mode: {s}",
         .{self.mode.name()});
@@ -260,7 +273,7 @@ fn handleBuildInput(self: *Self) !void {
     } else if (rl.isMouseButtonDown(.left)) {
         self.box_tail = mousePos;
     } else if (rl.isMouseButtonReleased(.left)
-        and self.box_tail.equals(self.box_tip) == 0
+        and self.box_tail.equals(self.box_tip)
     ) {
         try self.map.append(self.gpa, self.grid.alignAndFitRec(
             root.rectangleTipTail(self.box_tip, self.box_tail)));
