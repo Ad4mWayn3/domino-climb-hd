@@ -16,7 +16,9 @@ pub const Material = enum {
     sticky,
 
     pub const color_map: std.enums.EnumMap(@This(), rl.Color) = .init(.{
-        .normal = .blue,
+        .normal = .init(0xe5,
+                        0x9e,
+                        0xdb, 0xff),
         .impulse = .violet,
         .bounce = .red,
         .sticky = .lime,
@@ -97,7 +99,10 @@ pub fn update(self: *Self, delta: Seconds) !void {
     var ui_interact = false;
 
     inline for (@typeInfo(Material).@"enum".fields, 0..) |field, i| {
-        if (rgui.button(.{ .x = 40 + 250 * i, .y = root.screenV().y - 90.0, .width = 220, .height = 60 }, field.name)) {
+        if (rgui.button(.{
+            .x = 40 + 250 * i, .y = root.screenV().y - 90.0,
+            .width = 220, .height = 60 }, field.name
+        )) {
             ui_interact = true;
             self.box_material = @enumFromInt(field.value);
             if (self.mode == .edit) {
@@ -110,31 +115,45 @@ pub fn update(self: *Self, delta: Seconds) !void {
         }
     }
 
-    if (rgui.button(.{ .x = 40, .y = 40, .width = 200, .height = 60 }, "build")) {
+    if (rgui.button(.{
+            .x = 40, .y = 40,
+            .width = 200, .height = 60,
+        }, "build") or rl.isKeyPressed(.one)
+    ) {
         ui_interact = true;
         self.mode = .build;
     }
-    if (rgui.button(.{ .x = 40, .y = 40 + 80, .width = 200, .height = 60 }, "edit")) {
+    if (rgui.button(.{
+            .x = 40, .y = 40 + 80,
+            .width = 200, .height = 60
+        }, "edit") or rl.isKeyPressed(.two)) {
         ui_interact = true;
         self.mode = .edit;
     }
     if (rgui.button(.{ .x = 40, .y = 40 + 80 * 2, .width = 200, .height = 60 }, "save")) {
         ui_interact = true;
         try root.saveRectsToFile("map.bin", self.map.items);
-        const map_archive_file = try std.fs.cwd().createFile("map_archive.bin", .{});
-        const map_archive = try root.BlobArchive.initBlobs(self.gpa, &.{ std.mem.sliceAsBytes(self.map.items), std.mem.sliceAsBytes(self.materials.items) });
+        const map_archive_file = try std.fs.cwd().createFile("map_archive.bin",
+            .{});
+        const map_archive = try root.BlobArchive.initBlobs(self.gpa,
+            &.{ std.mem.sliceAsBytes(self.map.items),
+               std.mem.sliceAsBytes(self.materials.items) });
         _ = try map_archive_file.write(map_archive.buffer);
         map_archive_file.close();
         map_archive.deinit(self.gpa);
     }
 
-    ui_interact = rgui.checkBox(.init(40, 40 + 80 * 3, 30, 30), "grid mode", &self.grid_mode) or ui_interact;
+    ui_interact = rgui.checkBox(.init(40, 40 + 80 * 3, 30, 30), "grid mode",
+        &self.grid_mode) or ui_interact;
 
-    if (rgui.button(.{ .x = 40, .y = 40 + 80 * 6, .width = 200, .height = 60 }, "load")) {
+    if (rgui.button(.{ .x = 40, .y = 40 + 80 * 6, .width = 200, .height = 60 },
+        "load")
+    ) {
         ui_interact = true;
         self.map.shrinkAndFree(self.gpa, 0);
         //try root.loadRectsFromFile("map.bin", self.gpa, &self.map);
-        const buffer = try root.loadFileDynamic(self.gpa, "map_archive.bin", false, u64);
+        const buffer = try root.loadFileDynamic(self.gpa, "map_archive.bin",
+            false, u64);
         defer self.gpa.free(buffer);
 
         const map_archive = root.BlobArchive.initBuffer(buffer);
