@@ -30,8 +30,10 @@ DONE
 		make bouncy blocks work from any direction, not just below
 
 TODO
-	source code
+	project
 	    upgrade to zig 0.17.1
+		put assets (map, textures, etc.) in a separate folder
+		ship raylib within the project (should mean the build can be executed offline)
 	general
 		display the height (assuming the domino piece is 5cm tall)
 		render a background that is not a plain color
