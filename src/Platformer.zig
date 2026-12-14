@@ -35,6 +35,37 @@ const InputMap = struct {
     }
 };
 
+const DebugDraw = union(enum) {
+    text: struct {
+        text: [:0]const u8,
+        position: @Vector(2,i32),
+        color: rl.Color,
+        font_size: i32,
+    },
+
+    rectangle: struct {
+        rec: rl.Rectangle,
+        color: rl.Color,
+    },
+
+    circle: struct {
+        position: @Vector(2,i32),
+        radius: f32,
+        color: rl.Color,
+    },
+
+    /// should be called within a raylib draw context.
+    fn draw(this: @This()) void {
+        switch (this) {
+        .text => |v| rl.drawText(v.text, v.position[0], v.position[1],
+            v.font_size, v.color),
+        .rectangle => |v| rl.drawRectangleRec(v.rec, v.color),
+        .circle => |v| rl.drawCircle(v.position[0], v.position[1], v.radius,
+            v.color),
+        }
+    }
+};
+
 /// deprecated, any instance of this should be replaced by `input_map`
 var inputMap = InputMap{ .parent = .new(&.{
     .{ .up, .{ .keyboard = .e } },
@@ -55,9 +86,41 @@ var input_map: std.EnumMap(InputName, []const HardwareInput) = .init(.{
 });
 
 fn inputMapQuery(state: HardwareInput.State, name: InputName) bool {
-    for (input_map.getAssertContains(name)) |hardware_input|
-        if (hardware_input.is(state)) return true;
-    return false;
+    const hardware_inputs = input_map.getAssertContains(name);
+    switch (state) {
+        .down => {
+            for (hardware_inputs) |input|
+                if (input.is(.down)) return true;
+            return false;
+        },
+        .up => {
+            for (hardware_inputs) |input|
+                if (input.is(.down)) return false;
+            return true;
+        },
+        .pressed => {
+            var pressed = false;
+            var invalid = false;
+            for (hardware_inputs) |input| {
+                if (input.is(.pressed)) pressed = true
+                // if a button is not pressed, but its down, it means its being
+                // held down, which is not valid
+                else if (input.is(.down)) invalid = true
+                else continue;
+            }
+            return pressed and !invalid;
+        },
+        .released => {
+            var released = false;
+            var invalid = false;
+            for (hardware_inputs) |input| {
+                if (input.is(.released)) released = true
+                else if (input.is(.down)) invalid = true
+                else continue;
+            }
+            return released and !invalid;
+        },
+    }
 }
 
 const Physics = struct {
@@ -87,8 +150,12 @@ var physics: Physics = undefined;
 
 gpa: std.mem.Allocator,
 map: []rl.Rectangle,
+/// note: because i'm pushing and popping from the end of the array, this
+/// is a stack, not a queue.
+debug_draw_queue: std.ArrayList(DebugDraw),
 prop_materials: []PropMaterial,
 player: Player,
+background: rl.Texture2D,
 prev_vel: rl.Vector2,
 camera: rl.Camera2D,
 deadzone: rl.Rectangle,
@@ -96,7 +163,6 @@ rmd: rl.Vector2,
 collision: Collision,
 print_buffer: []u8,
 input_held_time: [InputMap.Parent.count]Seconds,
-// moving_opposite_h: bool = false,
 flags: std.EnumSet(Flags),
 moving_opposite_t: Seconds = 0.0,
 init_drag_vel: rl.Vector2 = .{ .x = 0, .y = 0 },
@@ -112,6 +178,8 @@ pub fn init(self: *Self, gpa: std.mem.Allocator, map: []rl.Rectangle,
     physics = try std.zon.parse.fromSlice(Physics, self.gpa, buf[0 .. buf.len - 1 :0], null, .{});
 
     self.input_held_time = .{0.0} ** InputMap.Parent.count;
+    self.background = try .init("green_background_tile.png");
+    self.debug_draw_queue = try .initCapacity(gpa, 0x20);
     self.flags = .initEmpty();
     self.map = map;
     self.prop_materials = materials;
@@ -124,20 +192,24 @@ pub fn init(self: *Self, gpa: std.mem.Allocator, map: []rl.Rectangle,
         .size = .{ .x = 32, .y = 64 },
         .vel = .{ .x = 0, .y = 0 },
         .orientation = .vertical,
+        .texture = try .init("domino.png"),
     };
+
     std.debug.assert(self.player.x <= self.player.y);
     self.deadzone = .{ .x = -200, .y = -200, .width = 400, .height = 400 };
     self.camera = .{
         .target = .{ .x = 0, .y = 0 },
         .offset = rlzig.screenV().scale(0.5),
         .rotation = 0.0,
-        .zoom = 1.0,
+        .zoom = 1.4,
     };
     self.camFollow(0.3);
 }
 
 pub fn deinit(self: *Self) void {
-    _ = self;
+    self.debug_draw_queue.deinit(self.gpa);
+    self.player.texture.unload();
+    self.background.unload();
 }
 
 fn increaseHoldTime(self: *Self, input: InputName, time: Seconds) void {
@@ -186,7 +258,9 @@ pub fn update(self: *Self, delta: Seconds) !void {
         //     > 0.0});
     } else hmove = false;
 
-    if (inputMapQuery(.released, .duck) and self.player.orientation == .horizontal) {
+    if (inputMapQuery(.up, .duck) and
+        self.player.orientation == .horizontal
+    ) {
         self.player.orientation = .vertical;
         const isColliding = rl.checkCollisionRecs;
         const initPos = self.player.pos();
@@ -215,7 +289,9 @@ pub fn update(self: *Self, delta: Seconds) !void {
         } else self.player.orientation = .vertical;
     }
 
-    if (inputMapQuery(.pressed, .duck) and self.player.orientation == .vertical) {
+    if (inputMapQuery(.down, .duck) and
+        self.player.orientation == .vertical
+        ) {
         self.player.orientation = .horizontal;
         var shifted = false;
         const w: f32, const h: f32 = .{ self.player.size.x,
@@ -366,15 +442,28 @@ pub fn update(self: *Self, delta: Seconds) !void {
 pub fn draw(self: Self) void {
     rl.drawFPS(30,60);
     rl.beginMode2D(self.camera);
-    //rl.drawRectangleLinesEx(self.deadzone, 4.0, .red);
+
+    self.background.drawPro(
+        .{.x = 0, .y = 0, .width = 0xfff, .height = 0xfff},
+        .{.x = -8000, .y = -8000, .width = 40000, .height = 40000},
+        .{.x = 0, .y = 0},
+        0, .init(0xff,0xff,0xff,0x80));
+
     for (self.map, 0..) |rec, i| rl.drawRectangleRec(rec,
         PropMaterial.color_map.get(self.prop_materials[i]).?);
     self.player.draw();
     rl.endMode2D();
-    const printed = std.fmt.bufPrint(self.print_buffer, "on ground: {s}\x00", .{if (self.collision.onGround) "true" else "false"}) catch unreachable;
+
+    const printed = std.fmt.bufPrint(self.print_buffer, "on ground: {s}\x00",
+        .{if (self.collision.onGround) "true" else "false"}) catch unreachable;
     std.debug.assert(printed[printed.len - 1] == 0);
     rl.drawText(printed[0 .. printed.len - 1 :0], 30, 30, 21, .white);
+
     rlzig.drawVecCentered(3.0, .light_gray, self.player.vel.scale(1.0 / 10.0));
+}
+
+pub fn debugDraw(self: *Self) void {
+    while (self.debug_draw_queue.pop()) |command| command.draw();
 }
 
 pub fn camFollow(self: *Self, delta: Seconds) void {
