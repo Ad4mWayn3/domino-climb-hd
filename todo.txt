@@ -1,8 +1,4 @@
 bugfixes
-	Ground Crouch at Wall: when crouching on ground, if after crouching the
-		hitbox collides, the player will clip downwards through the hitbox, and
-		keep sliding down as long as they hold "crouch", or until the player
-		stops colliding
 editor qol
 	arrow-key translation
 	grid mode
@@ -25,15 +21,34 @@ editor features
 
 
 DONE
+	core
+		multiple keybinds for a single action
+	general
+		render the player as a domino piece	
 	game
 		return the index of the colliding object when moving the player
 		make bouncy blocks work from any direction, not just below
 
 TODO
+	source code
+	    upgrade to zig 0.17.1
+	general
+		render a background that is not a plain color
+		display keybindings
+		music
 	core
-*		multiple key assignments for the same action
-	gameplay
-		implement sticky material response
+	game
+		coyote time (should i?)
+		world bounds
+		smart camera: the camera follows the player across a path, or \
+		\ stick to hooks, or 
+-		make the game level
+		implement sticky material response (or just make it a climbing\
+		\ wall?)
 	editor
+		allow drawing over the background
+		resize props
+		contextualized input system: 
+		move props with the arrow keys
 		custom grid size
-		ignore map interactions when the player presses buttons
+		ignore map interactions when the user presses buttons
