@@ -33,6 +33,7 @@ TODO
 	source code
 	    upgrade to zig 0.17.1
 	general
+		display the height (assuming the domino piece is 5cm tall)
 		render a background that is not a plain color
 		display keybindings
 		music
