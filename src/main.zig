@@ -11,23 +11,19 @@ var platformer: Platformer = undefined;
 var printBuffer: [0x200]u8 = undefined;
 
 pub fn _main() !void {
-    var prng = std.Random.DefaultPrng.init(undefined);
-    const rand = prng.random();
-
-    rl.initWindow(1920, 1080, "ziggy");
+    rl.initWindow(1920, 1080, "domino!!!");
     defer rl.closeWindow();
+
+    const domino_texture: rl.Texture2D = try .init("domino.png");
+    defer domino_texture.unload();
 
     while (!rl.windowShouldClose()) {
         rl.beginDrawing();
-        rl.clearBackground(.black);
-
-        for (0..7500) |_| {
-            const v = rl.Vector2.init(rand.float(f32), rand.float(f32))
-                .multiply(.init(1920, 1080));
-            rl.drawTriangle(v, v.add(.init(-30, -30)), v.add(.init(-60, 0)), .white);
-        }
-
-        rl.drawFPS(30, 30);
+        domino_texture.drawPro(.{.x = 0, .y = 0, .width = 16, .height = 32},
+                               .{.x = 40, .y = 40, .width = 40, .height = 80},
+                               .{.x = 20, .y = 40},
+                               -90,
+                               .white);
         rl.endDrawing();
     }
 }
@@ -51,7 +47,8 @@ pub fn main() !void {
 
     try editor.init(allocator);
     defer editor.deinit();
-    try platformer.init(allocator, editor.map.items, editor.materials.items, &printBuffer);
+    try platformer.init(allocator, editor.map.items, editor.materials.items,
+        &printBuffer);
     defer platformer.deinit();
 
     rgui.setStyle(.default, .{ .default = .text_size }, 21);
@@ -71,7 +68,12 @@ pub fn main() !void {
         rl.clearBackground(.black);
         rl.beginDrawing();
         rl.drawFPS(30, 400);
-        if (mode == .editor) try editor.draw(&platformer.player) else platformer.draw();
+
+        if (mode == .editor) try editor.draw(&platformer.player)
+        else {
+            platformer.draw();
+            platformer.debugDraw();
+        }
 
         const delta = rl.getFrameTime();
         if (mode == .editor) try editor.update(delta) else try platformer.update(delta);

@@ -9,7 +9,12 @@ pub const HardwareInput = union(InputDevice) {
     keyboard: rl.KeyboardKey,
     gamepad: struct {button: rl.GamepadButton, id: i32},
     pub fn is(self: HardwareInput, state: State) bool { return switch (state) {
-        .up => !self.is(.down),
+        // .up => !self.is(.down),
+        .up => switch (self) {
+            .mouse => |mb| rl.isMouseButtonUp(mb),
+            .keyboard => |k| rl.isKeyUp(k),
+            .gamepad => |gp| rl.isGamepadButtonUp(gp.id, gp.button),
+        },
         .down => switch (self) {
             .mouse => |mb| rl.isMouseButtonDown(mb),
             .keyboard => |k| rl.isKeyDown(k),
@@ -152,6 +157,7 @@ pub const Player = struct {
     x: f32, y: f32,
     vel: rl.Vector2,
     size: rl.Vector2,
+    texture: rl.Texture2D,
     orientation: enum {horizontal, vertical},
 
     /// Max distance the player hitbox shall be shifted for certain edge cases
@@ -176,7 +182,15 @@ pub const Player = struct {
     }
 
     pub fn draw(self: @This()) void {
-        rl.drawRectangleRec(self.rectangle(), .white);
+        // rl.drawRectangleRec(self.rectangle(), .white);
+        const angle: f32 = if (self.orientation == .vertical) 0 else -90;
+        self.texture.drawPro(.{.x = 0, .y = 0, .width = 16, .height = 32},
+            .{.x = self.x + self.size.x/2.0,
+              .y = self.y + self.size.y/2.0,
+              .width = self.size.x, .height = self.size.y},
+            self.size.scale(0.5),
+            angle,
+            .white);
     }
 
     pub fn fixRotateCollision(self: *@This(), rec: rl.Rectangle) void {
