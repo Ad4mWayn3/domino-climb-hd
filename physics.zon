@@ -5,6 +5,6 @@
     .maxHVel = 400,
     .maxHVelBoost = 600,
     .jumpImpulse = 608,
-    .jumpImpulseBoost = 930,
+    .jumpImpulseBoost = 932,
     .minSpeedThreshold = 1e-4,
 }
